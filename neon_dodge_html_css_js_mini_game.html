@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neon Dodge — Mini Game</title>
+  <style>
+    :root {
+      --bg1: #0f0f1b;
+      --bg2: #141a2a;
+      --primary: #6cf0ff;
+      --accent: #ff4ecd;
+      --good: #9bff6c;
+      --warn: #ffd36c;
+      --white: #e9f0ff;
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1000px 600px at 70% 10%, #1b2040, #0a0b12 60%), linear-gradient(120deg, var(--bg1), var(--bg2));
+      color: var(--white);
+      display: grid; place-items: center;
+      overflow: hidden;
+    }
+    .wrap {
+      width: min(95vw, 900px);
+      aspect-ratio: 16 / 9;
+      position: relative;
+      border-radius: 18px;
+      box-shadow: 0 10px 45px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.08);
+      overflow: hidden;
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.0));
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: radial-gradient(600px 300px at 50% 0%, rgba(108,240,255,.08), transparent 70%),
+                  radial-gradient(800px 500px at 50% 100%, rgba(255,78,205,.08), transparent 70%),
+                  #0b0f1e;
+      outline: none;
+    }
+    .glow {
+      position: absolute; inset: 0; pointer-events: none;
+      box-shadow: 0 0 40px rgba(108,240,255,.18), 0 0 120px rgba(255,78,205,.1) inset;
+      border-radius: 18px;
+    }
+    .hud {
+      position: absolute; inset: 0; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 8px; font-weight: 600; letter-spacing: .3px; font-size: 14px;
+    }
+    .hud .left, .hud .right { display: flex; gap: 14px; align-items: center; }
+    .chip {
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.12);
+      padding: 6px 10px; border-radius: 999px; backdrop-filter: blur(6px);
+      text-shadow: 0 1px 0 rgba(0,0,0,.4);
+    }
+    .btn {
+      appearance: none; border: 0; cursor: pointer; font-weight: 700; letter-spacing: .4px;
+      padding: 8px 12px; border-radius: 999px; background: linear-gradient(180deg, rgba(108,240,255,.35), rgba(108,240,255,.15)); color: #021015;
+      box-shadow: 0 6px 20px rgba(108,240,255,.25), inset 0 0 0 1px rgba(255,255,255,.35);
+      transition: transform .08s ease, filter .1s ease; user-select: none;
+    }
+    .btn:active { transform: translateY(1px) scale(.99); }
+    .btn.secondary { background: linear-gradient(180deg, rgba(255,78,205,.35), rgba(255,78,205,.15)); color: #180313; box-shadow: 0 6px 20px rgba(255,78,205,.25), inset 0 0 0 1px rgba(255,255,255,.35); }
+    .overlay {
+      position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(800px 500px at 50% 50%, rgba(10,14,30,.75), rgba(10,14,30,.9));
+      text-align: center; padding: 24px;
+    }
+    .card {
+      max-width: 520px; width: min(92%, 520px);
+      background: rgba(9, 14, 28, .6);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 16px; padding: 22px 20px; box-shadow: 0 10px 50px rgba(0,0,0,.55);
+      backdrop-filter: blur(8px);
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    p { margin: 6px 0; opacity: .9; }
+    kbd { background: rgba(255,255,255,.1); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,.15); }
+    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; font-size: 13px; opacity: .95; }
+    .footer { margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .pulse { animation: pulse 1.5s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{ transform: scale(1);} 50%{ transform: scale(1.03);} }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="wrap">
+    <canvas id="game" tabindex="0" aria-label="Neon Dodge Canvas"></canvas>
+    <div class="glow"></div>
+
+    <div class="hud" aria-live="polite">
+      <div class="left">
+        <div class="chip" id="scoreChip">Score: <span id="score">0</span></div>
+        <div class="chip">Best: <span id="best">0</span></div>
+        <div class="chip">Level: <span id="level">1</span></div>
+      </div>
+      <div class="right">
+        <button class="btn" id="pauseBtn" title="Pause/Resume (P)">Pause</button>
+        <button class="btn secondary" id="restartBtn" title="Restart (R)">Restart</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="menu">
+      <div class="card">
+        <h1 class="pulse">🟣 Neon Dodge</h1>
+        <p>Move the glowing orb, dodge the falling blocks, collect stars. How long can you survive?</p>
+        <div class="legend">
+          <div>Move: <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></div>
+          <div>Dash: <kbd>Space</kbd> (short burst)</div>
+          <div>Pause: <kbd>P</kbd></div>
+          <div>Mobile: drag your finger</div>
+        </div>
+        <div class="footer">
+          <button class="btn" id="startBtn">Start Game</button>
+          <button class="btn secondary" id="howBtn">How to Play</button>
+        </div>
+        <p id="howText" style="display:none; font-size:13px; opacity:.85">Dodge blocks to earn survival points over time. Collect ⭐ stars for bonus points and slow-motion. Pick up 🛡️ shields for protection. Difficulty ramps up every 20 points. Use dash to squeeze out of trouble, but it has a brief cooldown.</p>
+      </div>
+    </div>
+
+    <div class="overlay" id="gameover" style="display:none">
+      <div class="card">
+        <h1>Game Over</h1>
+        <p>Your Score: <strong id="finalScore">0</strong> • Best: <strong id="finalBest">0</strong></p>
+        <div class="footer">
+          <button class="btn" id="againBtn">Play Again</button>
+          <button class="btn secondary" id="menuBtn">Main Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // --- Utility helpers ---
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const rand = (min, max) => Math.random() * (max - min) + min;
+  const chance = (p) => Math.random() < p;
+
+  // Circle-rect collision
+  function circleRectCollides(cx, cy, cr, rx, ry, rw, rh) {
+    const testX = clamp(cx, rx, rx + rw);
+    const testY = clamp(cy, ry, ry + rh);
+    const dx = cx - testX;
+    const dy = cy - testY;
+    return (dx * dx + dy * dy) <= cr * cr;
+  }
+
+  // --- Game variables ---
+  const wrap = document.getElementById('wrap');
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  let W = wrap.clientWidth, H = wrap.clientHeight;
+  canvas.width = W * devicePixelRatio; canvas.height = H * devicePixelRatio; ctx.scale(devicePixelRatio, devicePixelRatio);
+
+  // HUD elements
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const levelEl = document.getElementById('level');
+
+  const pauseBtn = document.getElementById('pauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const menu = document.getElementById('menu');
+  const startBtn = document.getElementById('startBtn');
+  const howBtn = document.getElementById('howBtn');
+  const howText = document.getElementById('howText');
+
+  const over = document.getElementById('gameover');
+  const againBtn = document.getElementById('againBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+
+  let hiScore = Number(localStorage.getItem('neon_best') || 0);
+  bestEl.textContent = hiScore;
+
+  let state = 'menu'; // menu | playing | paused | gameover
+  let time = 0, last = 0;
+
+  const player = {
+    x: W/2, y: H*0.82, r: 14,
+    vx: 0, speed: 6,
+    dash: { ready: true, t: 0, cooldown: 1400, duration: 140, mult: 3.2 }
+  };
+
+  let inputs = { left:false, right:false, dash:false };
+  let touch = null;
+
+  const objs = { blocks: [], stars: [], shields: [], particles: [] };
+
+  let score = 0, level = 1, difficulty = 1;
+  let slowmo = 0; // ms remaining
+  let shield = 0; // hits remaining
+
+  function resetGame() {
+    score = 0; level = 1; difficulty = 1; slowmo = 0; shield = 0;
+    player.x = W/2; player.y = H*0.82; player.vx = 0; player.dash.ready = true; player.dash.t = 0;
+    objs.blocks.length = 0; objs.stars.length = 0; objs.shields.length = 0; objs.particles.length = 0;
+    updateHUD();
+  }
+
+  function updateHUD() { scoreEl.textContent = Math.floor(score); levelEl.textContent = level; bestEl.textContent = hiScore; }
+
+  function spawnBlock() {
+    const width = rand(24, 70) * (0.85 + difficulty*0.05);
+    const speed = rand(2.2, 4.8) * (0.9 + difficulty*0.15);
+    const x = rand(0, W - width);
+    const y = -rand(30, 140);
+    const rot = rand(-0.05, 0.05);
+    objs.blocks.push({ x, y, w: width, h: rand(16, 28), speed, rot, hue: rand(180, 310) });
+  }
+
+  function spawnStar() {
+    const x = rand(18, W-18), y = -20, v = rand(2.4, 4.2);
+    objs.stars.push({ x, y, v, life: 8000 });
+  }
+
+  function spawnShield() {
+    const x = rand(20, W-20), y = -24, v = rand(2, 3.4);
+    objs.shields.push({ x, y, v });
+  }
+
+  function particles(x, y, n=10, hueBase=200) {
+    for (let i=0;i<n;i++) {
+      const a = Math.random()*Math.PI*2, sp = rand(1,5);
+      objs.particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: rand(300,800), hue: hueBase + rand(-20,20) });
+    }
+  }
+
+  // --- Input handling ---
+  window.addEventListener('resize', () => {
+    W = wrap.clientWidth; H = wrap.clientHeight;
+    canvas.width = W * devicePixelRatio; canvas.height = H * devicePixelRatio; ctx.setTransform(1,0,0,1,0,0); ctx.scale(devicePixelRatio, devicePixelRatio);
+    player.y = H*0.82;
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputs.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') inputs.right = true;
+    if (e.code === 'Space') { inputs.dash = true; e.preventDefault(); }
+    if (e.code === 'KeyP') togglePause();
+    if (e.code === 'KeyR') doRestart();
+    if (state === 'menu' && (e.code === 'Space' || e.code === 'Enter')) startGame();
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputs.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') inputs.right = false;
+  });
+
+  // Touch / pointer controls
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch = { x: e.offsetX, y: e.offsetY }; if (state==='menu') startGame(); });
+  canvas.addEventListener('pointermove', (e) => { if (!touch) return; touch.x = e.offsetX; touch.y = e.offsetY; });
+  canvas.addEventListener('pointerup', () => { touch = null; });
+
+  startBtn.onclick = () => startGame();
+  howBtn.onclick = () => { howText.style.display = howText.style.display==='none' ? 'block' : 'none'; };
+  pauseBtn.onclick = () => togglePause();
+  restartBtn.onclick = () => doRestart();
+  againBtn.onclick = () => { hideOver(); startGame(); };
+  menuBtn.onclick = () => { hideOver(); showMenu(); };
+
+  function showMenu() { state='menu'; menu.style.display='grid'; }
+  function hideMenu() { menu.style.display='none'; }
+  function showOver() { state='gameover'; over.style.display='grid'; finalScore.textContent = Math.floor(score); finalBest.textContent = hiScore; }
+  function hideOver() { over.style.display='none'; }
+
+  function startGame() {
+    hideMenu(); hideOver(); resetGame();
+    state = 'playing'; last = performance.now();
+    // Pre-spawn some blocks
+    for (let i=0;i<8;i++) spawnBlock();
+    requestAnimationFrame(loop);
+  }
+
+  function togglePause() {
+    if (state === 'playing') { state='paused'; pauseBtn.textContent='Resume'; }
+    else if (state === 'paused') { state='playing'; last = performance.now(); requestAnimationFrame(loop); pauseBtn.textContent='Pause'; }
+  }
+
+  function doRestart() {
+    if (state === 'menu') return startGame();
+    resetGame(); state = 'playing'; last = performance.now(); requestAnimationFrame(loop);
+  }
+
+  // --- Game Loop ---
+  function loop(t) {
+    if (state !== 'playing') return;
+    const dt = Math.min(50, t - last); // clamp huge frame gaps
+    last = t; time += dt;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    // Difficulty & spawns
+    score += (slowmo>0 ? 0.5 : 1) * dt * 0.01; // survive to score
+    if (score > hiScore) { hiScore = Math.floor(score); localStorage.setItem('neon_best', hiScore); }
+
+    const newLevel = 1 + Math.floor(score / 20);
+    if (newLevel !== level) { level = newLevel; difficulty = 1 + (level-1)*0.15; particles(player.x, player.y-10, 26, 300); }
+
+    // Spawn timers (use time noise)
+    if (time % 200 < dt * (1 + difficulty*0.2)) spawnBlock();
+    if (time % 1200 < dt * 1.1 && chance(0.7)) spawnStar();
+    if (time % 4500 < dt * .9 && chance(0.5)) spawnShield();
+
+    // Player control
+    let targetVX = 0;
+    if (inputs.left) targetVX -= player.speed;
+    if (inputs.right) targetVX += player.speed;
+
+    // Touch drag: move towards touch.x
+    if (touch) {
+      const dir = Math.sign(touch.x - player.x);
+      targetVX = dir * player.speed * Math.min(1, Math.abs(touch.x - player.x)/60);
+    }
+
+    // Dash
+    player.dash.t = Math.max(0, player.dash.t - dt);
+    if (inputs.dash && player.dash.ready) {
+      player.dash.t = player.dash.duration; player.dash.ready = false; setTimeout(()=>player.dash.ready = true, player.dash.cooldown);
+      particles(player.x, player.y, 24, 180);
+    }
+    inputs.dash = false;
+
+    const dashMul = player.dash.t>0 ? player.dash.mult : 1;
+    player.vx += (targetVX * dashMul - player.vx) * 0.3;
+    player.x += player.vx;
+    player.x = clamp(player.x, player.r+2, W - player.r - 2);
+
+    // Slow-mo decay
+    slowmo = Math.max(0, slowmo - dt);
+    const worldMul = slowmo>0 ? 0.5 : 1;
+
+    // Update blocks
+    for (let i=objs.blocks.length-1;i>=0;i--) {
+      const b = objs.blocks[i];
+      b.y += b.speed * worldMul;
+      b.x += Math.sin((time + i*100) * 0.003) * 0.22 * (1 + difficulty*0.08);
+      b.rot += 0.002 * (i%2?1:-1);
+      if (b.y > H + 60) objs.blocks.splice(i,1);
+      else if (circleRectCollides(player.x, player.y, player.r, b.x, b.y, b.w, b.h)) {
+        if (shield>0) { shield--; particles(player.x, player.y, 18, 60); objs.blocks.splice(i,1); }
+        else { gameOver(); return; }
+      }
+    }
+
+    // Stars
+    for (let i=objs.stars.length-1;i>=0;i--) {
+      const s = objs.stars[i]; s.y += s.v * worldMul; s.life -= dt;
+      if (s.y > H + 20 || s.life <= 0) objs.stars.splice(i,1);
+      else if (Math.hypot(player.x - s.x, player.y - s.y) < player.r + 10) {
+        score += 5; slowmo = 1500; particles(s.x, s.y, 14, 60); objs.stars.splice(i,1);
+      }
+    }
+
+    // Shields
+    for (let i=objs.shields.length-1;i>=0;i--) {
+      const sh = objs.shields[i]; sh.y += sh.v * worldMul;
+      if (sh.y > H + 24) objs.shields.splice(i,1);
+      else if (Math.hypot(player.x - sh.x, player.y - sh.y) < player.r + 12) {
+        shield = Math.min(2, shield + 1); particles(sh.x, sh.y, 16, 200); objs.shields.splice(i,1);
+      }
+    }
+
+    // Particles
+    for (let i=objs.particles.length-1;i>=0;i--) {
+      const p = objs.particles[i]; p.x += p.vx; p.y += p.vy; p.life -= dt;
+      p.vx *= 0.98; p.vy *= 0.98;
+      if (p.life <= 0) objs.particles.splice(i,1);
+    }
+
+    updateHUD();
+  }
+
+  function gameOver() {
+    state = 'gameover';
+    finalScore.textContent = Math.floor(score);
+    finalBest.textContent = hiScore;
+    over.style.display = 'grid';
+  }
+
+  function draw() {
+    // Clear
+    ctx.clearRect(0,0,W,H);
+
+    // Subtle grid background
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = '#6cf0ff';
+    const gridSize = 28;
+    for (let x=0; x<W; x+=gridSize) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y=0; y<H; y+=gridSize) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    ctx.restore();
+
+    // Particles
+    for (const p of objs.particles) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life/800));
+      ctx.fillStyle = `hsl(${p.hue} 90% 60%)`;
+      ctx.fillRect(p.x, p.y, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // Stars
+    for (const s of objs.stars) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = 'rgba(255, 255, 255, .9)';
+      ctx.beginPath();
+      for (let i=0;i<5;i++) {
+        const a = i * (2*Math.PI/5);
+        const r1 = 8, r2 = 4;
+        ctx.lineTo(Math.cos(a)*r1, Math.sin(a)*r1);
+        ctx.lineTo(Math.cos(a + Math.PI/5)*r2, Math.sin(a + Math.PI/5)*r2);
+      }
+      ctx.closePath();
+      ctx.shadowColor = '#fff'; ctx.shadowBlur = 10; ctx.fill();
+      ctx.restore();
+    }
+
+    // Shields
+    for (const sh of objs.shields) {
+      ctx.save(); ctx.translate(sh.x, sh.y);
+      ctx.strokeStyle = 'rgba(108,240,255,.9)'; ctx.lineWidth = 2;
+      ctx.shadowColor = 'rgba(108,240,255,.7)'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(0,0, 12, 0, Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(6,0); ctx.lineTo(0,8); ctx.lineTo(-6,0); ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Blocks
+    for (const b of objs.blocks) {
+      ctx.save(); ctx.translate(b.x + b.w/2, b.y + b.h/2); ctx.rotate(b.rot);
+      const grad = ctx.createLinearGradient(-b.w/2, -b.h/2, b.w/2, b.h/2);
+      grad.addColorStop(0, `hsla(${b.hue}, 90%, 60%, .95)`);
+      grad.addColorStop(1, `hsla(${b.hue+40}, 90%, 50%, .7)`);
+      ctx.fillStyle = grad;
+      ctx.shadowColor = `hsla(${b.hue}, 90%, 60%, .6)`; ctx.shadowBlur = 16;
+      ctx.fillRect(-b.w/2, -b.h/2, b.w, b.h);
+      ctx.restore();
+    }
+
+    // Player
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    const glow = player.dash.t>0 ? 18 : 10;
+    const color = shield>0 ? 'rgba(155,255,108,.9)' : 'rgba(108,240,255,.95)';
+    ctx.shadowColor = color; ctx.shadowBlur = glow;
+    const grad = ctx.createRadialGradient(0,0,2, 0,0, player.r+2);
+    grad.addColorStop(0,'#fff'); grad.addColorStop(1, color);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(0,0, player.r, 0, Math.PI*2); ctx.fill();
+
+    if (shield>0) {
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = 'rgba(155,255,108,.9)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0,0, player.r+6 + Math.sin(time*0.01)*2, 0, Math.PI*2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // UI flashes
+    if (slowmo>0) {
+      ctx.save(); ctx.globalAlpha = 0.06 + 0.04*Math.sin(time*0.02);
+      ctx.fillStyle = '#9bff6c'; ctx.fillRect(0,0,W,H); ctx.restore();
+    }
+  }
+
+  // Focus canvas so keyboard works
+  canvas.addEventListener('click', () => canvas.focus());
+  canvas.focus();
+
+  // Start at menu
+  showMenu();
+  </script>
+</body>
+</html>
